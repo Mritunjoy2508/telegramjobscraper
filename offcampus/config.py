@@ -115,6 +115,10 @@ class Settings:
     # Optional recruiter email enrichment (Hunter.io free tier)
     hunter_api_key: str = ""
 
+    # Optional search APIs (keys never stored in the database)
+    jsearch_api_key: str = ""
+    brave_search_api_key: str = ""
+
     # Gemini AI
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
@@ -220,6 +224,8 @@ def load_settings(bot_root: Path | None = None) -> Settings:
         imap_max_messages=_parse_int(os.environ.get("IMAP_MAX_MESSAGES"), default=40),
         imap_sender_filters=[str(s).lower().strip() for s in sender_filters if str(s).strip()],
         hunter_api_key=os.environ.get("HUNTER_API_KEY", "").strip(),
+        jsearch_api_key=os.environ.get("JSEARCH_API_KEY", "").strip(),
+        brave_search_api_key=os.environ.get("BRAVE_SEARCH_API_KEY", "").strip(),
         gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
         gemini_model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip(),
         candidate=raw_cfg.get("candidate", {}) or {},

@@ -1,0 +1,241 @@
+{
+  "career_ops_dir": "../career-ops",
+  "candidate": {
+    "full_name": "Mritunjoy Hazra",
+    "email": "",
+    "phone": "",
+    "headline": "a 2027 IIT Kharagpur Mining Engineering undergraduate with a micro-specialisation in AI and Applications",
+    "skills": [
+      "Python",
+      "SQL",
+      "Excel",
+      "Power BI",
+      "LangGraph",
+      "RAG",
+      "XGBoost",
+      "market research",
+      "scenario analysis"
+    ],
+    "experience_summary": "Business Analysis internship at Maheswari Mining; full-stack enquiry management internship at mjunction; growth and business development at CollabClan; digital twin research internship.",
+    "projects_summary": "LLM Cost Autopilot, ResearchPilot, flight delay prediction and schedule optimisation, Bajaj Auto strategy case study.",
+    "portfolio_url": "",
+    "github_url": "https://github.com/Mritunjoy2508",
+    "linkedin_url": "",
+    "resume_path": "./resumes/Mritunjoy_Hazra_CV_Product_KGP.pdf"
+  },
+  "targeting": {
+    "search_query": "business analyst",
+    "default_role": "Business Analyst",
+    "keywords": [
+      "business analyst",
+      "strategy analyst",
+      "associate consultant",
+      "consulting analyst",
+      "product analyst",
+      "associate product manager",
+      "growth analyst",
+      "data analyst",
+      "operations analyst",
+      "risk analyst",
+      "management trainee",
+      "product associate",
+      "credit risk analyst",
+      "AI engineer",
+      "AI solutions engineer",
+      "applied AI engineer",
+      "generative AI engineer",
+      "GenAI engineer",
+      "ML engineer",
+      "machine learning engineer",
+      "LLM engineer",
+      "data scientist",
+      "AI evaluation engineer",
+      "conversation quality analyst",
+      "AI developer"
+    ],
+    "exclude_keywords": [
+      "senior staff",
+      "principal",
+      "director",
+      "vice president",
+      "head of",
+      "senior",
+      "analyst ii",
+      "engineer ii"
+    ],
+    "exclude_locations": [],
+    "locations": [],
+    "match_description": false,
+    "experience_years": 0,
+    "graduation_year": 2027,
+    "minimum_fit_score": 50,
+    "include_internships": false
+  },
+  "sources": {
+    "remotive_enabled": false,
+    "arbeitnow_enabled": false,
+    "ats_enabled": true,
+    "ats_boards": [
+      {
+        "provider": "greenhouse",
+        "slug": "razorpaysoftwareprivatelimited",
+        "name": "Razorpay"
+      },
+      {
+        "provider": "greenhouse",
+        "slug": "inmobi",
+        "name": "InMobi"
+      },
+      {
+        "provider": "lever",
+        "slug": "paytm",
+        "name": "Paytm"
+      },
+      {
+        "provider": "lever",
+        "slug": "fampay",
+        "name": "Fam"
+      },
+      {
+        "provider": "ashby",
+        "slug": "bureau",
+        "name": "Bureau"
+      },
+      {
+        "provider": "ashby",
+        "slug": "bolna",
+        "name": "Bolna AI"
+      },
+      {
+        "provider": "ashby",
+        "slug": "Meraki-Labs",
+        "name": "Meraki Labs"
+      },
+      {
+        "provider": "ashby",
+        "slug": "sycamore",
+        "name": "Sycamore"
+      },
+      {
+        "provider": "ashby",
+        "slug": "sensor-tower",
+        "name": "Sensor Tower"
+      },
+      {
+        "provider": "ashby",
+        "slug": "valerie-group",
+        "name": "Valerie Group"
+      },
+      {
+        "provider": "ashby",
+        "slug": "parker",
+        "name": "Parker"
+      }
+    ],
+    "ats_extract_jd_emails": false,
+    "jsearch_daily_limit": 3,
+    "brave_daily_limit": 4,
+    "jsearch_queries": [
+      "business analyst associate consultant strategy analyst entry level India",
+      "product analyst associate product manager fresher India",
+      "generative AI engineer machine learning engineer fresher India"
+    ],
+    "hidden_queries": [
+      "site:linkedin.com/posts/ hiring (fresher OR graduate OR \"2027 batch\") (analyst OR consultant) India",
+      "site:linkedin.com/posts/ hiring (fresher OR graduate OR \"2027 batch\") (\"AI engineer\" OR \"product analyst\") India",
+      "site:naukri.com/job-listings (business analyst OR AI engineer) fresher India",
+      "site:in.indeed.com/viewjob (business analyst OR product analyst) fresher India"
+    ],
+    "jobicy_enabled": false,
+    "himalayas_enabled": false,
+    "hn_enabled": false
+  },
+  "imap": {
+    "sender_filters": [
+      "linkedin.com",
+      "naukri.com",
+      "internshala.com",
+      "wellfound.com",
+      "indeed.com",
+      "glassdoor.com",
+      "google.com",
+      "cutshort.io",
+      "instahyre.com",
+      "foundit.in",
+      "unstop.com"
+    ]
+  },
+  "email_template": {
+    "subject": "Application for {role} \u2014 {full_name}",
+    "body": "Hello {company} Hiring Team,\n\nI came across the {role} opening and would love to apply.\n\nI am {headline}. My core skills include {skills}.{portfolio_line}{github_line}{linkedin_line}\n\nI have attached my resume for your review. I would appreciate the opportunity to discuss how I can contribute to {company}.\n\nBest regards,\n{full_name}\n{contact_footer}"
+  },
+  "cv_tracks": {
+    "product_business": {
+      "default": true,
+      "resume_path": "./resumes/Mritunjoy_Hazra_CV_Product_KGP.pdf",
+      "match_keywords": [
+        "business analyst",
+        "strategy analyst",
+        "associate consultant",
+        "consulting analyst",
+        "product analyst",
+        "associate product manager",
+        "growth analyst",
+        "data analyst",
+        "operations analyst",
+        "risk analyst",
+        "management trainee",
+        "product associate",
+        "credit risk analyst"
+      ],
+      "headline": "a 2027 IIT Kharagpur engineering undergraduate with business analysis and product experience",
+      "skills": [
+        "SQL",
+        "Excel",
+        "Power BI",
+        "Python",
+        "market research",
+        "market sizing",
+        "product analytics",
+        "funnel analysis",
+        "GTM",
+        "scenario analysis",
+        "regression"
+      ],
+      "experience_summary": "Maheswari Mining operational analysis, mjunction enquiry management, CollabClan growth."
+    },
+    "applied_ai": {
+      "resume_path": "./resumes/Mritunjoy_Hazra_CV_AI_ML_KGP.pdf",
+      "match_keywords": [
+        "AI engineer",
+        "AI solutions engineer",
+        "applied AI engineer",
+        "generative AI engineer",
+        "GenAI engineer",
+        "ML engineer",
+        "machine learning engineer",
+        "LLM engineer",
+        "data scientist",
+        "AI evaluation engineer",
+        "conversation quality analyst",
+        "AI developer"
+      ],
+      "headline": "a 2027 IIT Kharagpur engineering undergraduate with AI and Applications micro-specialisation",
+      "skills": [
+        "Python",
+        "SQL",
+        "LangGraph",
+        "Qdrant",
+        "RAG",
+        "LLM",
+        "Ollama",
+        "XGBoost",
+        "TensorFlow",
+        "scikit-learn",
+        "pandas",
+        "model evaluation"
+      ],
+      "experience_summary": "LLM routing, agentic research, predictive modelling and digital twin research."
+    }
+  }
+}

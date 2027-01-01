@@ -45,6 +45,9 @@ def send_approved_lead(
     if lead["status"] != STATUS_APPROVED:
         return False, f"Refusing to send lead #{lead_id}: status is {lead['status']}, not {STATUS_APPROVED}."
 
+    if not db.claim_send(lead_id):
+        return False, f"Lead #{lead_id} is already being processed or no longer approved."
+
     recipient = (lead.get("recipient_email") or "").strip().lower()
     if not is_valid_recruiter_email(recipient):
         msg = f"Invalid or blocked recipient email: {recipient}"
@@ -104,6 +107,10 @@ def send_approved_lead(
                 filename=attach_path.name,
             )
             attached_name = attach_path.name
+        else:
+            msg = "Selected resume is missing or exceeds 10 MB; email not sent."
+            db.set_status(lead_id, STATUS_FAILED, msg)
+            return False, msg
 
     try:
         context = ssl.create_default_context()

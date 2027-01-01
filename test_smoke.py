@@ -130,8 +130,11 @@ class OffCampusBotTests(unittest.TestCase):
         self.assertIn("talent@brightbyte.io", card)
         kb = build_lead_keyboard(lead)
         callbacks = [btn.get("callback_data") for row in kb["inline_keyboard"] for btn in row]
-        self.assertIn(f"approve:{lid}", callbacks)
-        self.assertIn(f"reject:{lid}", callbacks)
+        self.assertNotIn(f"approve:{lid}", callbacks)
+        self.assertNotIn(f"reject:{lid}", callbacks)
+        fresh_kb = build_lead_keyboard({**lead, "status": STATUS_PENDING})
+        fresh_callbacks = [btn.get("callback_data") for row in fresh_kb["inline_keyboard"] for btn in row]
+        self.assertIn(f"approve:{lid}", fresh_callbacks)
 
     def test_csv_import_and_career_ops_bridge(self) -> None:
         sample_csv = Path(__file__).resolve().parent / "sample_leads.csv"

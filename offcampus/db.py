@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 import sqlite3
+from .radar import canonical_url
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -52,6 +53,19 @@ CREATE TABLE IF NOT EXISTS processed_imap (
     processed_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS search_quota (
+    day TEXT NOT NULL, provider TEXT NOT NULL, requests INTEGER NOT NULL,
+    PRIMARY KEY(day, provider)
+);
+
+CREATE TABLE IF NOT EXISTS search_cache (
+    provider TEXT NOT NULL,
+    query_key TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(provider, query_key)
+);
+
 CREATE TABLE IF NOT EXISTS send_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     lead_id INTEGER NOT NULL,
@@ -81,7 +95,7 @@ def make_dedup_key(
     email_n = _norm(recipient_email)
     company_n = re.sub(r"[^a-z0-9]+", "", _norm(company))
     role_n = re.sub(r"[^a-z0-9]+", "", _norm(role))
-    url_n = _norm(apply_url).split("#")[0].rstrip("/")
+    url_n = canonical_url(apply_url)
 
     if email_n:
         base = f"email:{email_n}|co:{company_n}|role:{role_n}"
@@ -99,10 +113,78 @@ class Database:
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA_SQL)
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(leads)")}
+        for key, ddl in {"canonical_url": "TEXT NOT NULL DEFAULT ''", "fit_score": "INTEGER NOT NULL DEFAULT -1",
+                         "fit_label": "TEXT NOT NULL DEFAULT ''", "fit_reasons": "TEXT NOT NULL DEFAULT ''",
+                         "cv_track": "TEXT NOT NULL DEFAULT ''"}.items():
+            if key not in cols:
+                self._conn.execute(f"ALTER TABLE leads ADD COLUMN {key} {ddl}")
+        for row in self._conn.execute("SELECT id,apply_url FROM leads WHERE canonical_url='' AND apply_url<>''").fetchall():
+            self._conn.execute("UPDATE leads SET canonical_url=? WHERE id=?", (canonical_url(row["apply_url"]), row["id"]))
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_leads_canonical ON leads(canonical_url)")
         self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()
+
+    def existing_lead(self, *, recipient_email="", company="", role="", apply_url="", snippet="") -> int | None:
+        key=make_dedup_key(recipient_email,company,role,apply_url,snippet)
+        canon=canonical_url(apply_url)
+        row=self._conn.execute("SELECT id FROM leads WHERE dedup_key=? OR (canonical_url<>'' AND canonical_url=?) ORDER BY id LIMIT 1",(key,canon)).fetchone()
+        return int(row["id"]) if row else None
+
+    def reserve_search(self, provider: str, limit: int, monthly_limit: int | None = None) -> bool:
+        now_ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        day = now_ist.date().isoformat()
+        month_prefix = day[:7]
+        with self._conn:
+            if monthly_limit is not None:
+                row = self._conn.execute(
+                    "SELECT COALESCE(SUM(requests), 0) AS total FROM search_quota WHERE provider=? AND day LIKE ?",
+                    (provider, f"{month_prefix}%"),
+                ).fetchone()
+                if int(row["total"]) >= max(0, monthly_limit):
+                    return False
+            self._conn.execute("INSERT OR IGNORE INTO search_quota VALUES(?,?,0)", (day, provider))
+            return (
+                self._conn.execute(
+                    "UPDATE search_quota SET requests=requests+1 WHERE day=? AND provider=? AND requests<?",
+                    (day, provider, max(0, limit)),
+                ).rowcount
+                == 1
+            )
+
+    def get_search_cache(self, provider: str, query: str, ttl_hours: float = 12.0) -> tuple[list[dict[str, Any]] | None, bool]:
+        """Return (cached_leads, is_fresh). Stale cache can still serve as an offline/error fallback."""
+        import json as _json
+        qkey = hashlib.sha256(_norm(query).encode("utf-8")).hexdigest()[:24]
+        row = self._conn.execute(
+            "SELECT payload_json, fetched_at FROM search_cache WHERE provider=? AND query_key=?",
+            (provider, qkey),
+        ).fetchone()
+        if not row:
+            return None, False
+        try:
+            payload = _json.loads(row["payload_json"])
+            if not isinstance(payload, list):
+                return None, False
+            fetched = datetime.fromisoformat(row["fetched_at"])
+            if fetched.tzinfo is None:
+                fetched = fetched.replace(tzinfo=timezone.utc)
+            age_hours = (datetime.now(timezone.utc) - fetched).total_seconds() / 3600.0
+            return payload, age_hours < max(0.0, ttl_hours)
+        except (ValueError, TypeError):
+            return None, False
+
+    def set_search_cache(self, provider: str, query: str, results: list[dict[str, Any]]) -> None:
+        import json as _json
+        qkey = hashlib.sha256(_norm(query).encode("utf-8")).hexdigest()[:24]
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO search_cache(provider, query_key, payload_json, fetched_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(provider, query_key) DO UPDATE SET payload_json=excluded.payload_json, fetched_at=excluded.fetched_at",
+                (provider, qkey, _json.dumps(results, ensure_ascii=False), _utc_now()),
+            )
 
     def upsert_lead(
         self,
@@ -119,15 +201,14 @@ class Database:
         attachment_path: str = "",
         draft_provider: str = "template",
         status: str | None = None,
+        fit_score: int = -1, fit_label: str = "", fit_reasons: str = "", cv_track: str = "",
     ) -> tuple[int | None, bool]:
         """Insert a lead if not already seen. Returns (lead_id, created)."""
         email_clean = recipient_email.strip().lower()
         dedup_key = make_dedup_key(email_clean, company, role, apply_url, snippet)
-        row = self._conn.execute(
-            "SELECT id FROM leads WHERE dedup_key = ?", (dedup_key,)
-        ).fetchone()
-        if row:
-            return int(row["id"]), False
+        existing = self.existing_lead(recipient_email=email_clean, company=company, role=role, apply_url=apply_url, snippet=snippet)
+        if existing is not None:
+            return existing, False
 
         if status is None:
             status = STATUS_PENDING if email_clean else STATUS_INFO_ONLY
@@ -138,8 +219,8 @@ class Database:
             INSERT INTO leads (
                 dedup_key, source, company, role, location, recipient_email,
                 apply_url, snippet, draft_subject, draft_body, attachment_path,
-                draft_provider, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                draft_provider, status, created_at, updated_at, canonical_url, fit_score, fit_label, fit_reasons, cv_track
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 dedup_key,
@@ -157,6 +238,7 @@ class Database:
                 status,
                 now,
                 now,
+                canonical_url(apply_url), fit_score, fit_label, fit_reasons, cv_track,
             ),
         )
         self._conn.commit()
@@ -184,7 +266,7 @@ class Database:
             """
             SELECT * FROM leads
             WHERE status IN (?, ?) AND telegram_message_id IS NULL
-            ORDER BY id ASC LIMIT ?
+            ORDER BY fit_score DESC, id ASC LIMIT ?
             """,
             (STATUS_PENDING, STATUS_INFO_ONLY, limit),
         ).fetchall()
@@ -200,6 +282,32 @@ class Database:
             (new_status, telegram_message_id, _utc_now(), lead_id),
         )
         self._conn.commit()
+
+    def top_leads(self, limit: int = 10) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            "SELECT * FROM leads WHERE status IN (?,?,?) ORDER BY fit_score DESC, id DESC LIMIT ?",
+            (STATUS_PENDING, STATUS_NOTIFIED, STATUS_INFO_ONLY, limit)).fetchall()
+        return [dict(r) for r in rows]
+
+    def approve_pending(self, lead_id: int) -> bool:
+        """Reject stale or duplicate approval actions; never revive terminal states."""
+        with self._conn:
+            return self._conn.execute(
+                "UPDATE leads SET status=?,approved_at=?,updated_at=? WHERE id=? AND recipient_email<>'' AND status IN (?,?)",
+                (STATUS_APPROVED,_utc_now(),_utc_now(),lead_id,STATUS_PENDING,STATUS_NOTIFIED)).rowcount == 1
+
+    def claim_send(self, lead_id: int) -> bool:
+        """Atomic send claim prevents two processes sending the same approved lead."""
+        with self._conn:
+            return self._conn.execute(
+                "UPDATE leads SET status='SENDING',updated_at=? WHERE id=? AND status=?",
+                (_utc_now(),lead_id,STATUS_APPROVED)).rowcount==1
+
+    def reject_pending(self, lead_id: int) -> bool:
+        with self._conn:
+            return self._conn.execute(
+                "UPDATE leads SET status=?,updated_at=? WHERE id=? AND status IN (?,?,?)",
+                (STATUS_REJECTED,_utc_now(),lead_id,STATUS_PENDING,STATUS_NOTIFIED,STATUS_INFO_ONLY)).rowcount==1
 
     def update_draft(
         self, lead_id: int, subject: str, body: str, provider: str = "template"

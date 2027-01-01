@@ -726,136 +726,78 @@ def _is_strict_india_location(location_text: str) -> bool:
     return any(h in loc for h in india_hubs)
 
 
-def fetch_indian_ats_leads(settings: Settings, limit_total: int = 25, per_board_limit: int = 4) -> list[dict[str, Any]]:
-    """Fetch India-only openings directly from curated Greenhouse, Lever, and Ashby public APIs."""
+def fetch_indian_ats_leads(settings: Settings, limit_total: int = 25, per_board_limit: int = 4,
+                           notes: list[str] | None = None) -> list[dict[str, Any]]:
+    """Fetch corporate boards, rank *all* eligible titles before applying caps."""
+    from .radar import DEFAULT_BOARDS, canonical_url, ranked
     src_cfg = settings.sources or {}
-    boards = src_cfg.get("ats_boards") or []
-    if not isinstance(boards, list) or not boards:
+    boards = src_cfg.get("ats_boards", DEFAULT_BOARDS)
+    if src_cfg.get("ats_enabled") is False or not isinstance(boards, list):
         return []
-
     own_email = settings.effective_from_email.lower()
-    hunter_cache: dict[str, list[str]] = {}
-    domain_email_cache: dict[str, list[str]] = {}
-    leads: list[dict[str, Any]] = []
-
-    def resolve_company_emails(domain: str, jd_text: str) -> list[str]:
-        found = [e for e in extract_emails(jd_text) if e != own_email]
-        if found:
-            return found
-        if not domain:
-            return []
-        if settings.hunter_api_key:
-            if domain not in hunter_cache:
-                hunter_cache[domain] = hunter_domain_emails(domain, settings.hunter_api_key)
-            if hunter_cache[domain]:
-                return hunter_cache[domain]
-        if settings.enrich_career_pages:
-            if domain not in domain_email_cache:
-                domain_email_cache[domain] = enrich_emails_from_url(f"https://{domain}/careers", own_email=own_email)
-            if domain_email_cache[domain]:
-                return domain_email_cache[domain]
-        return []
-
+    all_leads: list[dict[str, Any]] = []
     for board in boards:
-        if len(leads) >= limit_total:
-            break
         if not isinstance(board, dict):
             continue
-        provider = str(board.get("provider") or "").strip().lower()
+        provider = str(board.get("provider") or "").lower()
         slug = str(board.get("slug") or "").strip()
-        company_name = str(board.get("name") or slug.title()).strip()
-        domain = str(board.get("domain") or "").strip().lower()
-        if not provider or not slug:
+        name = str(board.get("name") or slug)
+        if not slug:
             continue
-
-        board_leads = 0
+        esc = urllib.parse.quote(slug, safe="")
         if provider == "greenhouse":
-            data = _fetch_json(f"https://boards-api.greenhouse.io/v1/boards/{urllib.parse.quote(slug)}/jobs?content=true", timeout=12)
-            for job in (data.get("jobs", []) if isinstance(data, dict) else []):
-                title = str(job.get("title") or "").strip()
-                location = str((job.get("location") or {}).get("name") or "").strip()
-                if not _is_strict_india_location(location):
-                    continue
-                if not matches_targeting(settings, title, location=location):
-                    continue
-                url = str(job.get("absolute_url") or "").strip()
-                desc_text = html_to_text(str(job.get("content") or ""))
-                emails = resolve_company_emails(domain, desc_text)
-                leads.append(
-                    {
-                        "source": f"ats-gh-{slug}",
-                        "company": company_name,
-                        "role": title,
-                        "location": location,
-                        "recipient_email": emails[0] if emails else "",
-                        "apply_url": url,
-                        "snippet": desc_text[:1800],
-                    }
-                )
-                board_leads += 1
-                if board_leads >= per_board_limit or len(leads) >= limit_total:
-                    break
-
+            data = _fetch_json(f"https://boards-api.greenhouse.io/v1/boards/{esc}/jobs?content=true", timeout=12)
+            rows = data.get("jobs") if isinstance(data, dict) else None
         elif provider == "lever":
-            data = _fetch_json(f"https://api.lever.co/v0/postings/{urllib.parse.quote(slug)}?mode=json", timeout=12)
-            for job in (data if isinstance(data, list) else []):
-                title = str(job.get("text") or "").strip()
-                location = str((job.get("categories") or {}).get("location") or "").strip()
-                if not _is_strict_india_location(location):
-                    continue
-                if not matches_targeting(settings, title, location=location):
-                    continue
-                url = str(job.get("hostedUrl") or job.get("applyUrl") or "").strip()
-                desc_text = html_to_text(str(job.get("descriptionPlain") or job.get("description") or ""))
-                emails = resolve_company_emails(domain, desc_text)
-                leads.append(
-                    {
-                        "source": f"ats-lever-{slug}",
-                        "company": company_name,
-                        "role": title,
-                        "location": location,
-                        "recipient_email": emails[0] if emails else "",
-                        "apply_url": url,
-                        "snippet": desc_text[:1800],
-                    }
-                )
-                board_leads += 1
-                if board_leads >= per_board_limit or len(leads) >= limit_total:
-                    break
-
+            data = _fetch_json(f"https://api.lever.co/v0/postings/{esc}?mode=json", timeout=12)
+            rows = data if isinstance(data, list) else None
         elif provider == "ashby":
-            data = _fetch_json(f"https://api.ashbyhq.com/posting-api/job-board/{urllib.parse.quote(slug)}", timeout=12)
-            for job in (data.get("jobs", []) if isinstance(data, dict) else []):
-                title = str(job.get("title") or "").strip()
-                location = str(job.get("location") or "").strip()
-                secondary = job.get("secondaryLocations") or []
-                if isinstance(secondary, list) and secondary:
-                    location = ", ".join([location] + [str(x.get("location") if isinstance(x, dict) else x) for x in secondary]).strip(", ")
-                if not _is_strict_india_location(location):
-                    continue
-                if not matches_targeting(settings, title, location=location):
-                    continue
-                url = str(job.get("jobUrl") or "").strip()
-                desc_text = html_to_text(str(job.get("descriptionHtml") or job.get("descriptionPlain") or ""))
-                emails = resolve_company_emails(domain, desc_text)
-                leads.append(
-                    {
-                        "source": f"ats-ashby-{slug}",
-                        "company": company_name,
-                        "role": title,
-                        "location": location,
-                        "recipient_email": emails[0] if emails else "",
-                        "apply_url": url,
-                        "snippet": desc_text[:1800],
-                    }
-                )
-                board_leads += 1
-                if board_leads >= per_board_limit or len(leads) >= limit_total:
-                    break
-
-    # Prioritize leads that resolved a direct email
-    leads.sort(key=lambda x: (0 if x["recipient_email"] else 1, x["source"]))
-    return leads
+            data = _fetch_json(f"https://api.ashbyhq.com/posting-api/job-board/{esc}", timeout=12)
+            rows = data.get("jobs") if isinstance(data, dict) else None
+        else:
+            continue
+        if not isinstance(rows, list):
+            if notes is not None:
+                notes.append(f"ATS {name}: request failed or unexpected response")
+            continue
+        candidates = []
+        for item in rows:
+            if not isinstance(item, dict) or item.get("isListed") is False:
+                continue
+            if provider == "greenhouse":
+                role = item.get("title")
+                loc = (item.get("location") or {}).get("name")
+                url = item.get("absolute_url")
+                desc = item.get("content")
+            elif provider == "lever":
+                role = item.get("text")
+                cats = item.get("categories") or {}
+                loc = ", ".join(str(x) for x in cats.get("allLocations", []) if x) or cats.get("location")
+                url = item.get("hostedUrl") or item.get("applyUrl")
+                desc = " ".join([str(item.get("descriptionPlain") or item.get("description") or ""),
+                                 str(item.get("additionalPlain") or ""),
+                                 *[str(x.get("content") or "") for x in item.get("lists", []) if isinstance(x, dict)]])
+            else:
+                role = item.get("title")
+                loc = ", ".join(filter(None, [str(item.get("location") or "")] + [str(x.get("location") or "") for x in item.get("secondaryLocations", []) if isinstance(x, dict)]))
+                url = item.get("jobUrl") or item.get("applyUrl")
+                desc = item.get("descriptionPlain") or item.get("descriptionHtml")
+            role, loc, url = (str(x or "").strip() for x in (role,loc,url))
+            desc = html_to_text(str(desc or ""))[:12000]
+            if not canonical_url(url) or not _is_strict_india_location(loc):
+                continue
+            if not matches_targeting(settings, role, desc, location=loc):
+                continue
+            # Job-specific channels only. Generic company contacts are not verified for this vacancy.
+            # Keep URL-only by default; explicitly opt in to job-description email extraction.
+            emails = [e for e in extract_emails(desc) if e != own_email] if src_cfg.get("ats_extract_jd_emails", False) else []
+            candidates.append({"source": f"ats-{provider}-{slug}", "company": name, "role": role,
+                               "location": loc, "recipient_email": emails[0] if emails else "",
+                               "apply_url": url, "snippet": desc})
+        if notes is not None:
+            notes.append(f"ATS {name}: {len(rows)} listings, {len(candidates)} title/location matches")
+        all_leads.extend(ranked(settings, candidates)[:per_board_limit])
+    return ranked(settings, all_leads)[:limit_total]
 
 
 # ── Source 4: CSV batch import ────────────────────────────────────────────────

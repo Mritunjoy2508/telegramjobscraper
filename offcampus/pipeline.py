@@ -14,6 +14,8 @@ from .career_ops_bridge import (
 from .config import Settings
 from .db import STATUS_INFO_ONLY, STATUS_PENDING, Database
 from .drafter import draft_email
+from .radar import rate_lead, ranked
+from .search_sources import collect_search_leads
 from .sources import (
     fetch_arbeitnow_leads,
     fetch_himalayas_leads,
@@ -33,6 +35,7 @@ class IngestSummary:
     created_email_leads: int = 0
     created_url_leads: int = 0
     duplicates: int = 0
+    filtered: int = 0
     lead_ids: list[int] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -53,6 +56,10 @@ def ingest_leads(
         source = (item.get("source") or "manual").strip()
         location = (item.get("location") or "").strip()
 
+        if db.existing_lead(recipient_email=email_addr, company=company, role=role, apply_url=apply_url, snippet=snippet) is not None:
+            summary.duplicates += 1
+            continue
+        fit = rate_lead(settings, item)
         draft_subject = ""
         draft_body = ""
         draft_provider = "template"
@@ -80,6 +87,7 @@ def ingest_leads(
             attachment_path=attachment_path,
             draft_provider=draft_provider,
             status=status,
+            **fit,
         )
         if not created or lead_id is None:
             summary.duplicates += 1
@@ -111,7 +119,10 @@ def run_all_sources(
             notes.append(err)
 
     if include_public_apis:
-        combined.extend(fetch_indian_ats_leads(settings, limit_total=25, per_board_limit=4))
+        combined.extend(fetch_indian_ats_leads(settings, limit_total=25, per_board_limit=4, notes=notes))
+        found, search_notes = collect_search_leads(settings, db)
+        combined.extend(found)
+        notes.extend(search_notes)
         combined.extend(fetch_hn_whoishiring_leads(settings, limit=12))
         combined.extend(fetch_jobicy_leads(settings, limit=10))
         combined.extend(fetch_himalayas_leads(settings, limit=10))
@@ -122,7 +133,14 @@ def run_all_sources(
         combined.extend(read_career_ops_contacts(settings, limit=30))
         combined.extend(load_career_ops_scan_leads(settings, limit=20))
 
+    seen = len(combined)
+    if settings.targeting.get("minimum_fit_score") is not None:
+        cutoff = int(settings.targeting["minimum_fit_score"])
+        combined = [lead for lead in combined if rate_lead(settings, lead)["fit_score"] >= cutoff]
+    combined = ranked(settings,combined)
     summary = ingest_leads(settings, db, combined, prefer_ai_draft=prefer_ai_draft)
+    summary.filtered = seen - len(combined)
+    summary.seen = seen
     summary.notes.extend(notes)
     return summary
 

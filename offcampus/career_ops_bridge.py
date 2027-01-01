@@ -75,7 +75,7 @@ def select_cv_track(
     role: str = "",
     snippet: str = "",
 ) -> tuple[str, dict[str, Any]]:
-    """Choose the best CV track from config.json `cv_tracks` using title-weighted keyword scoring."""
+    """Choose the best CV track from config.json `cv_tracks` using title-first keyword scoring."""
     tracks = settings.cv_tracks or {}
     if not tracks:
         return "", {}
@@ -83,23 +83,21 @@ def select_cv_track(
     role_l = (role or "").lower()
     snippet_l = (snippet or "").lower()[:1200]
     best_name = ""
-    best_score = -1
+    best_score = (-1, -1)
 
     for name, cfg in tracks.items():
         if not isinstance(cfg, dict):
             continue
         kws = [str(k).strip().lower() for k in cfg.get("match_keywords", []) if str(k).strip()]
-        score = 0
-        for kw in kws:
-            if kw in role_l:
-                score += 5
-            elif kw in snippet_l:
-                score += 1
+        def matches(kw: str, text: str) -> bool:
+            return bool(re.search(r"(?<!\w)" + re.escape(kw) + r"(?!\w)", text))
+        score = (sum(matches(kw, role_l) for kw in kws),
+                 sum(matches(kw, snippet_l) for kw in kws))
         if score > best_score:
             best_score = score
             best_name = name
 
-    if best_score <= 0:
+    if best_score <= (0, 0):
         # Fallback to first configured track marked default, or first entry
         for name, cfg in tracks.items():
             if isinstance(cfg, dict) and cfg.get("default"):

@@ -122,6 +122,12 @@ def format_lead_card(lead: dict[str, Any], settings: Settings, status_banner: st
     if location:
         lines.append(f"<b>Location:</b> {_esc(location)}")
     lines.append(f"<b>Source:</b> {_esc(source)}")
+    if lead.get("fit_score", -1) >= 0:
+        lines.append(f"<b>Fit:</b> {lead['fit_score']}/100 — {_esc(lead.get('fit_label'))}")
+        if lead.get("cv_track"):
+            lines.append(f"<b>CV track:</b> {_esc(lead['cv_track'])}")
+        if lead.get("fit_reasons"):
+            lines.append(f"<i>{_esc(lead['fit_reasons'][:350])}</i>")
     if email_addr:
         lines.append(f"<b>To:</b> <code>{_esc(email_addr)}</code>")
     if apply_url:
@@ -149,7 +155,7 @@ def format_lead_card(lead: dict[str, Any], settings: Settings, status_banner: st
 def build_lead_keyboard(lead: dict[str, Any]) -> dict[str, Any]:
     lid = lead["id"]
     rows: list[list[dict[str, str]]] = []
-    if lead.get("recipient_email"):
+    if lead.get("recipient_email") and lead.get("status") in {STATUS_PENDING, STATUS_NOTIFIED}:
         approve_label = "✅ Approve & Send"
         rows.append(
             [
@@ -163,7 +169,7 @@ def build_lead_keyboard(lead: dict[str, Any]) -> dict[str, Any]:
                 {"text": "📄 Full Mail", "callback_data": f"preview:{lid}"},
             ]
         )
-    else:
+    elif not lead.get("recipient_email") and lead.get("status") == STATUS_INFO_ONLY:
         rows.append(
             [
                 {"text": "➕ Add to career-ops", "callback_data": f"pipeline:{lid}"},
@@ -241,7 +247,9 @@ class OffCampusTelegramBot:
             if not lead.get("recipient_email"):
                 self.client.answer_callback(cb_id, "No recipient email on this lead.", show_alert=True)
                 return
-            self.db.set_status(lead_id, STATUS_APPROVED)
+            if not self.db.approve_pending(lead_id):
+                self.client.answer_callback(cb_id, "Stale approval or already processed. Check /top.", show_alert=True)
+                return
             ok, result_msg = send_approved_lead(self.settings, self.db, lead_id)
             updated = self.db.get_lead(lead_id) or lead
             if ok:
@@ -270,7 +278,9 @@ class OffCampusTelegramBot:
                 )
 
         elif action == "reject":
-            self.db.set_status(lead_id, STATUS_REJECTED)
+            if not self.db.reject_pending(lead_id):
+                self.client.answer_callback(cb_id, "Cannot reject a processed lead.", show_alert=True)
+                return
             updated = self.db.get_lead(lead_id) or lead
             self.client.answer_callback(cb_id, f"Lead #{lead_id} rejected.")
             self.client.edit_message(
@@ -281,6 +291,9 @@ class OffCampusTelegramBot:
             )
 
         elif action == "redraft":
+            if lead["status"] not in {STATUS_PENDING, STATUS_NOTIFIED} or not lead.get("recipient_email"):
+                self.client.answer_callback(cb_id, "Only pending email drafts can be revised.")
+                return
             subj, body, provider = draft_email(self.settings, lead, prefer_ai=True)
             self.db.update_draft(lead_id, subj, body, provider)
             updated = self.db.get_lead(lead_id) or lead
@@ -343,6 +356,7 @@ class OffCampusTelegramBot:
                     "<b>Commands:</b>\n"
                     "/scan — Scan IMAP alerts, public job boards & career-ops\n"
                     "/pending — Resend unapproved lead cards\n"
+                    "/top — Best current opportunities\n"
                     "/stats — View pipeline counts\n"
                     "/sendtest — Send a test email to yourself\n\n"
                     "<b>Quick add:</b> Just paste or forward ANY LinkedIn/WhatsApp hiring post "
@@ -368,6 +382,20 @@ class OffCampusTelegramBot:
             self.client.send_message(chat_id, "\n".join(lines))
             return
 
+        if cmd == "/top":
+            leads = self.db.top_leads(limit=8)
+            if not leads:
+                self.client.send_message(chat_id, "No open opportunities. Run /scan first.")
+                return
+            lines = ["<b>Top opportunities — heuristic match</b>"]
+            for lead in leads:
+                score = f"{lead['fit_score']}/100" if lead['fit_score'] >= 0 else "Unranked"
+                lines.append(f"#{lead['id']} · {score} · {_esc(lead['company'] or 'Unverified company')} — {_esc(lead['role'][:100])}")
+                if lead.get("apply_url"):
+                    lines.append(_esc(lead["apply_url"][:200]))
+            self.client.send_message(chat_id, "\n".join(lines))
+            return
+
         if cmd == "/pending":
             pending = self.db.list_leads([STATUS_PENDING, STATUS_NOTIFIED], limit=10)
             if not pending:
@@ -382,13 +410,13 @@ class OffCampusTelegramBot:
             return
 
         if cmd == "/scan":
-            self.client.send_message(chat_id, "Scanning Indian ATS boards (Sarvam, Groww, Meesho, CRED, Paytm, Databricks, Stripe…), HN Who is Hiring, Jobicy India, Himalayas, Remotive & IMAP…")
+            self.client.send_message(chat_id, "Scanning configured career boards, public feeds, optional search APIs and IMAP…")
             summary = run_all_sources(self.settings, self.db)
             notified = notify_unnotified_leads(self.settings, self.db, self.client, limit=15)
             msg_lines = [
                 "<b>Scan complete</b>",
                 f"Scanned: {summary.seen} | New email leads: {summary.created_email_leads} | "
-                f"URL alerts: {summary.created_url_leads} | Duplicates skipped: {summary.duplicates}",
+                f"URL alerts: {summary.created_url_leads} | Duplicates skipped: {summary.duplicates} | Low-fit filtered: {summary.filtered}",
                 f"Telegram cards sent: {notified}",
             ]
             for note in summary.notes:

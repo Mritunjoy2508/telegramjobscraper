@@ -24,7 +24,7 @@ from offcampus.telegram_bot import OffCampusTelegramBot, TelegramClient, notify_
 def _print_summary(summary) -> None:
     print(
         f"Seen: {summary.seen} | New email leads: {summary.created_email_leads} | "
-        f"URL-only alerts: {summary.created_url_leads} | Duplicates skipped: {summary.duplicates}"
+        f"URL-only alerts: {summary.created_url_leads} | Duplicates skipped: {summary.duplicates} | Low-fit filtered: {summary.filtered}"
     )
     for note in summary.notes:
         print(f"Note: {note}")
@@ -144,7 +144,9 @@ def cmd_approve(args: argparse.Namespace) -> int:
             print(f"Lead #{args.lead_id} not found.")
             return 1
         print(f"Approving Lead #{args.lead_id}: {lead['recipient_email']} ({lead['company']} — {lead['role']})")
-        db.set_status(args.lead_id, STATUS_APPROVED)
+        if not db.approve_pending(args.lead_id):
+            print("Refusing stale, rejected, failed or already processed approval.")
+            return 1
         ok, msg = send_approved_lead(settings, db, args.lead_id)
         print(("OK: " if ok else "FAILED: ") + msg)
         return 0 if ok else 1
@@ -156,7 +158,9 @@ def cmd_reject(args: argparse.Namespace) -> int:
     settings = load_settings()
     db = Database(settings.db_path)
     try:
-        db.set_status(args.lead_id, STATUS_REJECTED)
+        if not db.reject_pending(args.lead_id):
+            print("Cannot reject a missing or processed lead.")
+            return 1
         print(f"Lead #{args.lead_id} marked REJECTED.")
     finally:
         db.close()
@@ -178,6 +182,18 @@ def cmd_stats(_: argparse.Namespace) -> int:
         print("--- Counts ---")
         for k, v in sorted(st.items()):
             print(f"  {k}: {v}")
+    finally:
+        db.close()
+    return 0
+
+
+def cmd_top(args: argparse.Namespace) -> int:
+    settings = load_settings()
+    db = Database(settings.db_path)
+    try:
+        for lead in db.top_leads(args.limit):
+            print(f"#{lead['id']} | {lead['fit_score']}/100 | {lead['company']} — {lead['role']} | {lead['fit_label']}")
+            print(f"  {lead['apply_url']}")
     finally:
         db.close()
     return 0
@@ -239,6 +255,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_st = sub.add_parser("stats", help="Show config status and pipeline counts")
     s_st.set_defaults(func=cmd_stats)
+
+    s_top = sub.add_parser("top", help="List open leads ranked by CV fit")
+    s_top.add_argument("--limit", type=int, default=15)
+    s_top.set_defaults(func=cmd_top)
 
     s_test = sub.add_parser("sendtest", help="Send a test email to your own SMTP_USER address")
     s_test.set_defaults(func=cmd_sendtest)

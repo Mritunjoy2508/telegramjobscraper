@@ -92,3 +92,62 @@ python bot.py reject 2
 ## Notes on LinkedIn & Auto-Apply
 - This tool intentionally does **not** log into LinkedIn, bypass anti-bot/CAPTCHA checks, or scrape private/gated pages. Instead, subscribe to LinkedIn/Naukri/Internshala job-alert emails (`IMAP_ENABLED=true`) or copy-paste posts directly into your Telegram bot.
 - For roles with only an ATS/portal apply URL (no email), the bot sends a Telegram card with a one-tap **Open Apply Link** button and **Add to career-ops** button so you can review and finish the application safely with `career-ops`.
+
+## Launchpad Radar v2 — India graduate discovery
+
+The bot can now scan directly from public Greenhouse, Lever and Ashby job
+board feeds without IMAP or a search API key. The starter watchlist covers 11
+companies; edit `sources.ats_boards` in your existing `config.json` to add or
+remove companies. A board may stop publishing, so the scan reports per-board
+results/errors. It is not an exhaustive list of employers or an eligibility
+verification service.
+
+For Mritunjoy's 2027 graduate search, use `config.mritunjoy.example.json`
+as a reference. **Do not overwrite your existing config or .env.** Merge
+the `targeting`, `sources`, and `cv_tracks` settings you want; check candidate
+details and paths to both real CV PDFs. To set up a new installation only,
+copy the personalized example to `config.json` and fill in your details.
+
+Optional sources (independent of IMAP):
+- `JSEARCH_API_KEY`: OpenWeb Ninja's [JSearch](https://www.openwebninja.com/api/jsearch)
+  direct API key. Searches India job listings; the provider may return portal
+  or employer links. Access and pricing depend on your provider plan.
+- `BRAVE_SEARCH_API_KEY`: [Brave Search API](https://brave.com/search/api/)
+  access to indexed public hiring posts and individual Naukri/Indeed links.
+  These are **discovery leads only**; open the original post and confirm
+  the employer, posting date and eligibility yourself. Index coverage is incomplete.
+- Without these keys the public ATS feeds still run. No LinkedIn password,
+  browser session, anti-bot bypass or portal scraping is needed. Existing IMAP
+  alerts remain optional. Daily query limits are persisted in SQLite by
+  IST calendar date (defaults: 3 JSearch, 4 Brave requests); confirm your
+  provider's quotas and costs before enabling.
+
+Run a local, non-notifying scan first:
+
+```powershell
+python bot.py scan --no-imap --no-career-ops --no-ai
+python bot.py top --limit 15
+```
+
+Once you've reviewed the output, `python bot.py serve --auto-scan-minutes 60`
+runs periodic scans while the process stays up. Telegram `/top` lists ranked
+open leads. Each new lead includes a heuristic fit score, experience/location
+signals, matching skills and a suggested CV track. `targeting.minimum_fit_score`
+filters automatic discovery (not manually pasted leads), and
+`targeting.experience_years` and `include_internships` control early-career scoring.
+Fit is **not a hiring or eligibility probability**: titles and experience wording
+can be ambiguous, including 2027 graduation requirements. Existing rows are
+preserved, but are not retroactively rescored.
+
+Tracking parameters are removed for duplicate URL detection while job ID query
+parameters are retained. ATS and indexed search results are URL-only by default;
+the bot never automatically applies to them. Email drafts still require a
+separate approval. SQLite schema migration is automatic; back up the existing
+database before upgrading. A send claim rejects stale/duplicate approval buttons.
+A lead left in `SENDING` after an interruption requires manual reconciliation
+(check the sent mailbox; do not blindly resend). Keep `DRY_RUN=true` until
+you have reviewed the configuration and attachments.
+
+Run regression tests with `python -m unittest test_smoke test_radar -v`.
+The application-assistant browser integration tests additionally need a
+Playwright browser installation.
