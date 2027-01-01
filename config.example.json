@@ -1,0 +1,69 @@
+{
+  "career_ops_dir": "../career-ops",
+  "candidate": {
+    "full_name": "Your Name",
+    "email": "you@gmail.com",
+    "phone": "+91-XXXXXXXXXX",
+    "headline": "a final-year Computer Science student focused on backend and full-stack development",
+    "skills": ["Python", "JavaScript", "TypeScript", "React", "Node.js", "SQL", "Git"],
+    "experience_summary": "Add your internships or key experience here (keep factual!).",
+    "projects_summary": "Add 1-2 notable projects with real outcomes.",
+    "portfolio_url": "",
+    "github_url": "https://github.com/your-username",
+    "linkedin_url": "https://linkedin.com/in/your-handle",
+    "resume_path": "./resume.pdf"
+  },
+  "targeting": {
+    "search_query": "software engineer",
+    "default_role": "Software Engineer",
+    "keywords": [
+      "software",
+      "developer",
+      "engineer",
+      "backend",
+      "frontend",
+      "full stack",
+      "fullstack",
+      "python",
+      "node",
+      "react",
+      "intern",
+      "fresher",
+      "sde"
+    ],
+    "exclude_keywords": [
+      "senior staff",
+      "principal",
+      "director",
+      "vp ",
+      "head of",
+      "manager",
+      "sales",
+      "account executive"
+    ],
+    "locations": []
+  },
+  "sources": {
+    "remotive_enabled": true,
+    "arbeitnow_enabled": true
+  },
+  "imap": {
+    "sender_filters": [
+      "linkedin.com",
+      "naukri.com",
+      "internshala.com",
+      "wellfound.com",
+      "indeed.com",
+      "glassdoor.com",
+      "google.com",
+      "cutshort.io",
+      "instahyre.com",
+      "foundit.in",
+      "unstop.com"
+    ]
+  },
+  "email_template": {
+    "subject": "Application for {role} — {full_name}",
+    "body": "Hello {company} Hiring Team,\n\nI came across the {role} opening and would love to apply.\n\nI am {headline}. My core skills include {skills}.{portfolio_line}{github_line}{linkedin_line}\n\nI have attached my resume for your review. I would appreciate the opportunity to discuss how I can contribute to {company}.\n\nBest regards,\n{full_name}\n{contact_footer}"
+  }
+}

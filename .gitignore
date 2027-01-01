@@ -1,0 +1,9 @@
+.env
+config.json
+profile.yaml
+resumes/*.pdf
+data/
+*.db
+*.pdf
+__pycache__/
+*.pyc

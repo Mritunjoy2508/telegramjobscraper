@@ -1,0 +1,29 @@
+# Copy this file to profile.yaml and fill in your personal details.
+# profile.yaml is listed in .gitignore — NEVER commit it to git!
+
+full_name: "Your Full Name"
+first_name: "Your"
+last_name: "Name"
+email: "you@gmail.com"
+phone: "+91 9999999999"
+
+# NEVER sent to Gemini (stripped automatically before any LLM call)
+address: ""
+
+links:
+  linkedin: "https://www.linkedin.com/in/your-handle/"
+  github: "https://github.com/your-username"
+  portfolio: ""
+
+education:
+  school: "Your University"
+  degree: "B.Tech."
+  grad_year: "2027"
+  cgpa: ""
+
+resumes:
+  default: "./resumes/Your_Resume.pdf"
+  ai_eng: "./resumes/Your_AI_Resume.pdf"
+  pm_ba: "./resumes/Your_Product_Resume.pdf"
+  # Plain-text resume used ONLY for Gemini open-question drafts (phone & address stripped before sending)
+  cv_md: "../career-ops/cv.md"

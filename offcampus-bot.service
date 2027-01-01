@@ -1,0 +1,25 @@
+# Systemd unit for 24/7 cloud VPS hosting (Ubuntu / Debian — Oracle Free Tier, AWS EC2, DigitalOcean)
+#
+# Install:
+#   1. Edit User= and WorkingDirectory= below to match your server path.
+#   2. sudo cp offcampus-bot.service /etc/systemd/system/
+#   3. sudo systemctl daemon-reload
+#   4. sudo systemctl enable --now offcampus-bot
+#   5. sudo journalctl -u offcampus-bot -f
+
+[Unit]
+Description=Off-Campus Job Outreach Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/offcampus-bot
+ExecStart=/usr/bin/python3 bot.py serve --auto-scan-minutes 60
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

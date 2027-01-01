@@ -1,0 +1,4 @@
+company,role,email,url,location,source,notes
+Acme Labs,Software Engineer Intern,careers@acmelabs.example,https://acmelabs.example/careers,Remote,linkedin-post,"We are hiring a Software Engineer Intern! Send resume to careers@acmelabs.example"
+Nova Stack,Junior Backend Developer,hiring@novastack.io,https://novastack.io/jobs/backend,Bengaluru,csv,"Hiring Python/FastAPI fresher for backend team"
+CloudGrid,Frontend Intern,,https://cloudgrid.example/jobs/frontend,Remote,wellfound,"Apply on careers page (no email listed)"
