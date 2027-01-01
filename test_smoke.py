@@ -16,12 +16,12 @@ from offcampus.db import (
     STATUS_REJECTED,
     Database,
 )
-from offcampus.drafter import draft_email
+from offcampus.drafter import _scrub_phone_from_text, draft_email, draft_quick_pitch
 from offcampus.email_extract import extract_emails, guess_company_and_role, is_valid_recruiter_email
 from offcampus.mailer import send_approved_lead
 from offcampus.pipeline import ingest_csv_file, ingest_pasted_text
 from offcampus.sources import _is_india_eligible_location, matches_targeting
-from offcampus.telegram_bot import build_lead_keyboard, format_lead_card
+from offcampus.telegram_bot import build_lead_keyboard, format_lead_card, format_quick_fill_kit
 
 
 class OffCampusBotTests(unittest.TestCase):
@@ -200,6 +200,35 @@ class OffCampusBotTests(unittest.TestCase):
         self.assertTrue(_is_india_eligible_location("Worldwide"))
         self.assertTrue(_is_india_eligible_location("India / Remote"))
         self.assertFalse(_is_india_eligible_location("Germany"))
+
+    def test_quick_fill_kit_and_button(self) -> None:
+        lead = {
+            "id": 99,
+            "status": STATUS_INFO_ONLY,
+            "company": "Bolna AI",
+            "role": "AI Solutions Engineer",
+            "recipient_email": "",
+            "apply_url": "https://jobs.ashbyhq.com/bolna/test",
+            "snippet": "Build voice AI agents",
+        }
+        kb = build_lead_keyboard(lead)
+        callbacks = [btn.get("callback_data") for row in kb["inline_keyboard"] for btn in row]
+        self.assertIn("kit:99", callbacks)
+        self.assertIn("pipeline:99", callbacks)
+
+        pitch, prov = draft_quick_pitch(self.settings, lead, prefer_ai=False)
+        self.assertIn("Bolna AI", pitch)
+        self.assertTrue(prov.startswith("template"))
+
+        kit_html = format_quick_fill_kit(lead, self.settings, pitch, prov)
+        self.assertIn("Quick-Fill Kit", kit_html)
+        self.assertIn("<code>Alex Dev</code>", kit_html)
+        self.assertIn("<code>alex@example.net</code>", kit_html)
+        self.assertIn(pitch, kit_html)
+
+        scrubbed = _scrub_phone_from_text("Phone: +91 9876543210\nBuilt RAG agent.", "+91 9876543210")
+        self.assertNotIn("9876543210", scrubbed)
+        self.assertIn("RAG agent", scrubbed)
 
 
 if __name__ == "__main__":

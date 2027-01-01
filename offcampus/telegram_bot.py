@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from .career_ops_bridge import append_to_pipeline, record_contact
+from .career_ops_bridge import append_to_pipeline, find_tailored_pdf, record_contact, select_cv_track
 from .config import Settings
 from .db import (
     STATUS_APPROVED,
@@ -23,7 +23,7 @@ from .db import (
     STATUS_SENT,
     Database,
 )
-from .drafter import draft_email
+from .drafter import draft_email, draft_quick_pitch
 from .mailer import send_approved_lead, send_self_test_email
 from .pipeline import ingest_pasted_text, run_all_sources
 
@@ -172,16 +172,60 @@ def build_lead_keyboard(lead: dict[str, Any]) -> dict[str, Any]:
     elif not lead.get("recipient_email") and lead.get("status") == STATUS_INFO_ONLY:
         rows.append(
             [
+                {"text": "📋 Quick-Fill Kit", "callback_data": f"kit:{lid}"},
                 {"text": "➕ Add to career-ops", "callback_data": f"pipeline:{lid}"},
-                {"text": "❌ Dismiss", "callback_data": f"reject:{lid}"},
             ]
         )
+        rows.append([{"text": "❌ Dismiss", "callback_data": f"reject:{lid}"}])
 
     apply_url = (lead.get("apply_url") or "").strip()
     if apply_url.startswith(("http://", "https://")):
         rows.append([{"text": "🔗 Open Apply Link", "url": apply_url}])
 
     return {"inline_keyboard": rows}
+
+
+def format_quick_fill_kit(
+    lead: dict[str, Any],
+    settings: Settings,
+    pitch: str,
+    pitch_provider: str = "template",
+) -> str:
+    """Format 1-tap copyable Telegram blocks for applying quickly on mobile."""
+    c = settings.candidate or {}
+    company = lead.get("company") or "Company"
+    role = lead.get("role") or "Role"
+    track_name, _ = select_cv_track(settings, role=role, snippet=lead.get("snippet") or "")
+    pdf = find_tailored_pdf(settings, company=company, role=role, snippet=lead.get("snippet") or "")
+    pdf_label = pdf.name if pdf else "Not found — check config.json"
+
+    lines = [
+        f"<b>📋 Quick-Fill Kit — Lead #{lead['id']}</b>",
+        f"<i>{_esc(company)} — {_esc(role[:80])}</i>",
+        f"<b>Recommended CV:</b> <code>{_esc(pdf_label)}</code>" + (f" ({_esc(track_name)})" if track_name else ""),
+        "",
+        "<i>Tap any shaded value below to copy on mobile:</i>",
+    ]
+
+    for label, val in [
+        ("Full Name", c.get("full_name")),
+        ("Email", settings.effective_from_email),
+        ("Phone", c.get("phone")),
+        ("LinkedIn", c.get("linkedin_url")),
+        ("GitHub", c.get("github_url")),
+        ("Portfolio", c.get("portfolio_url")),
+    ]:
+        if val and str(val).strip():
+            lines.append(f"<b>{label}:</b> <code>{_esc(str(val).strip())}</code>")
+
+    lines.extend(
+        [
+            "",
+            f"<b>Why this role?</b>  <i>({_esc(pitch_provider)})</i>",
+            f"<code>{_esc(pitch.strip()[:1200])}</code>",
+        ]
+    )
+    return "\n".join(lines)
 
 
 def notify_unnotified_leads(settings: Settings, db: Database, client: TelegramClient, limit: int = 15) -> int:
@@ -315,6 +359,21 @@ class OffCampusTelegramBot:
             )
             self.client.send_message(chat_id, full_text)
 
+        elif action == "kit":
+            self.client.answer_callback(cb_id, "Preparing mobile Quick-Fill Kit…")
+            pitch, prov = draft_quick_pitch(self.settings, lead, prefer_ai=True)
+            apply_url = (lead.get("apply_url") or "").strip()
+            kb = (
+                {"inline_keyboard": [[{"text": "🔗 Open Apply Link", "url": apply_url}]]}
+                if apply_url.startswith(("http://", "https://"))
+                else None
+            )
+            self.client.send_message(
+                chat_id,
+                format_quick_fill_kit(lead, self.settings, pitch, prov),
+                reply_markup=kb,
+            )
+
         elif action == "pipeline":
             added = append_to_pipeline(
                 self.settings,
@@ -357,12 +416,36 @@ class OffCampusTelegramBot:
                     "/scan — Scan IMAP alerts, public job boards & career-ops\n"
                     "/pending — Resend unapproved lead cards\n"
                     "/top — Best current opportunities\n"
+                    "/kit &lt;id&gt; — Mobile 1-tap copy kit for a job\n"
                     "/stats — View pipeline counts\n"
                     "/sendtest — Send a test email to yourself\n\n"
                     "<b>Quick add:</b> Just paste or forward ANY LinkedIn/WhatsApp hiring post "
                     "or job URL directly into this chat. I'll extract the email, draft your mail, "
                     "and ask you to Approve or Reject before sending anything."
                 ),
+            )
+            return
+
+        if cmd == "/kit":
+            parts = text.split()
+            if len(parts) < 2 or not parts[1].isdigit():
+                self.client.send_message(chat_id, "Usage: <code>/kit 81</code> (use a lead # from /top).")
+                return
+            lead = self.db.get_lead(int(parts[1]))
+            if not lead:
+                self.client.send_message(chat_id, f"Lead #{parts[1]} not found.")
+                return
+            pitch, prov = draft_quick_pitch(self.settings, lead, prefer_ai=True)
+            apply_url = (lead.get("apply_url") or "").strip()
+            kb = (
+                {"inline_keyboard": [[{"text": "🔗 Open Apply Link", "url": apply_url}]]}
+                if apply_url.startswith(("http://", "https://"))
+                else None
+            )
+            self.client.send_message(
+                chat_id,
+                format_quick_fill_kit(lead, self.settings, pitch, prov),
+                reply_markup=kb,
             )
             return
 
